@@ -13,6 +13,7 @@ Test offline:  PORTFOLIO_MOCK=1 streamlit run app.py
 from __future__ import annotations
 
 import io
+import json
 import zipfile
 import math
 import os
@@ -555,6 +556,29 @@ Estate Plan: In progress
 ss = st.session_state
 ss.setdefault("holdings", EMPTY.copy())
 ss.setdefault("profile", None)
+ss.setdefault("results_text", "")
+
+
+def set_profile(prof: dict, text: str, settings: dict | None = None) -> None:
+    """Load a profile and reset the sidebar settings (to saved values when restoring a tracker)."""
+    ss.profile, ss.results_text = prof, text
+    lim = LIMITS.get(prof["total_cat"], LIMITS["Moderate"])
+    settings = settings or {}
+    ss.s_band = int(settings.get("band", 5))
+    ss.s_max_stock = int(settings.get("max_stock", round(lim[0] * 100)))
+    ss.s_max_sector = int(settings.get("max_sector", round(lim[1] * 100)))
+
+
+def tracker_zip() -> bytes:
+    """One file with everything: Phase 2 results, holdings and settings."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("phase2_results.txt", ss.results_text)
+        zf.writestr("holdings.csv", ss.holdings.to_csv(index=False))
+        zf.writestr("settings.json", json.dumps({"band": ss.get("s_band", 5), "max_stock": ss.get("s_max_stock"),
+                                                 "max_sector": ss.get("s_max_sector"),
+                                                 "saved": datetime.now().strftime("%Y-%m-%d %H:%M")}))
+    return buf.getvalue()
 
 # =========================================================================== header
 st.markdown(f"""<div class="id-hero" style="display:flex;align-items:center;gap:18px">{icon("shield", 64)}
@@ -566,12 +590,13 @@ if MOCK:
 # =========================================================================== step 1: load results
 with st.sidebar:
     st.markdown(f'<div style="display:flex;align-items:center;gap:10px">{icon("file", 34)}<h3 style="margin:0">Load your results</h3></div>', unsafe_allow_html=True)
-    st.caption("Upload the **InvestDiva_Phase2_FINAL.txt** file from the Updated Allocation tool, or paste it.")
+    st.caption("Upload your **InvestDiva_Phase2_FINAL.txt** from the Updated Allocation tool, or paste it. "
+               "**Coming back?** Upload your saved tracker (.zip) to pick up where you left off.")
     up = st.file_uploader("Upload .txt or .zip", type=["txt", "zip"], key="res_up", label_visibility="collapsed",
-                          help="A .zip can hold your results .txt and a holdings .csv; both load at once.")
+                          help="Your saved tracker (.zip) restores your results, holdings and settings in one go.")
     pasted = st.text_area("Or paste your results", height=110, placeholder="Paste your Phase 2 results here…")
     if st.button("Load my results →", type="primary", disabled=not (up or pasted.strip()), width="stretch"):
-        zipped_holdings = None
+        zipped_holdings, zipped_settings = None, None
         if up and up.name.lower().endswith(".zip"):
             text = ""
             try:
@@ -584,6 +609,11 @@ with st.sidebar:
                             text = zf.read(nm).decode("utf-8", "ignore")
                         elif base.lower().endswith(".csv") and zipped_holdings is None:
                             zipped_holdings = pd.read_csv(io.BytesIO(zf.read(nm)))
+                        elif base.lower() == "settings.json":
+                            try:
+                                zipped_settings = json.loads(zf.read(nm))
+                            except ValueError:
+                                pass
             except zipfile.BadZipFile:
                 st.error("That zip file couldn't be opened.")
         else:
@@ -592,7 +622,7 @@ with st.sidebar:
         if not prof["alloc"]:
             st.error("Couldn't find a risk tolerance or allocation in that text. Paste the complete Phase 2 results.")
         else:
-            ss.profile = prof
+            set_profile(prof, text, zipped_settings)
             if zipped_holdings is not None:
                 for c in COLS:
                     if c not in zipped_holdings:
@@ -600,7 +630,7 @@ with st.sidebar:
                 ss.holdings = zipped_holdings[COLS]
             st.rerun()
     if st.button("Try a sample", width="stretch"):
-        ss.profile = parse_results(SAMPLE_RESULTS)
+        set_profile(parse_results(SAMPLE_RESULTS), SAMPLE_RESULTS)
         ss.holdings = EXAMPLE.copy()
         st.rerun()
 
@@ -610,21 +640,22 @@ with st.sidebar:
         ip = st.number_input("Monthly Investment Power ($)", 0, value=1_000, step=100)
         me = st.number_input("Monthly expenses ($)", 0, value=5_000, step=100)
         if st.button("Use these"):
-            ss.profile = dict(name="Triple Compounder", disc="", disc_name="", ability=0, ability_cat="",
-                              willingness=0, total=0, total_cat=cat, net_worth=nw, monthly_exp=me,
-                              invest_power=ip, freedom=round(me * 12 / 0.04), annual_exp=me * 12,
-                              alloc={k: v for k, v in get_allocation(cat, nw)},
-                              alloc_source="the category you picked")
+            text = (f"STUDENT: Triple Compounder\nTotal Risk Tolerance: 0/80 ({cat})\nNet Worth: ${nw:,}\n"
+                    f"Monthly Expenses: ${me:,}\nMonthly Investment Power: ${ip:,}\n")
+            prof = parse_results(text)
+            prof["alloc_source"] = "the category you picked"
+            set_profile(prof, text)
             st.rerun()
 
     if ss.profile:
         st.divider()
         st.markdown(f'<div style="display:flex;align-items:center;gap:10px">{icon("sliders", 34)}<h3 style="margin:0">Settings</h3></div>', unsafe_allow_html=True)
-        band = st.slider("Rebalance band (± percentage points)", 1, 15, 5,
+        if "s_band" not in ss:
+            set_profile(ss.profile, ss.results_text)
+        band = st.slider("Rebalance band (± percentage points)", 1, 15, key="s_band",
                          help="An asset class counts as on target while it's within this many points of your allocation.") / 100
-        lim = LIMITS[ss.profile["total_cat"]] if ss.profile["total_cat"] in LIMITS else LIMITS["Moderate"]
-        max_stock = st.number_input("Max in one stock (%)", 1, 100, int(lim[0] * 100)) / 100
-        max_sector = st.number_input("Max in one sector (%)", 1, 100, int(lim[1] * 100)) / 100
+        max_stock = st.number_input("Max in one stock (%)", 1, 100, key="s_max_stock") / 100
+        max_sector = st.number_input("Max in one sector (%)", 1, 100, key="s_max_sector") / 100
         st.caption(f"Defaults for {ss.profile['total_cat'] or 'your category'}. Not financial advice.")
 
 prof = ss.profile
@@ -678,9 +709,13 @@ edited = st.data_editor(
         "Notes": st.column_config.TextColumn(width="medium"),
     })
 ss.holdings = edited
-st.download_button("💾 Save my holdings (.csv)", edited.to_csv(index=False).encode(),
-                   file_name=f"holdings_{prof['name'].replace(' ', '_')}.csv", mime="text/csv")
-with st.expander("Load saved holdings"):
+sv1, sv2 = st.columns([1, 2.2], vertical_alignment="center")
+sv1.download_button("💾 Save my tracker", tracker_zip(), type="primary", width="stretch",
+                    file_name=f"My_Portfolio_Tracker_{re.sub(r'[^A-Za-z0-9]+', '_', prof['name']).strip('_')}.zip",
+                    mime="application/zip")
+sv2.caption("Downloads one file with your results, holdings and settings. Next time, upload it under "
+            "**Load your results** and everything comes back. Nothing is stored on our side.")
+with st.expander("Load holdings from a .csv"):
     hup = st.file_uploader("Holdings .csv", type="csv", key="hold_up")
     if hup is not None and ss.get("_hold_loaded") != hup.name + str(hup.size):
         h = pd.read_csv(hup)

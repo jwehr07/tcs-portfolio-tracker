@@ -62,8 +62,8 @@ All at the top of `app.py`:
 ## Notes
 - Data comes from Yahoo Finance via the free `yfinance` library. It can be delayed or
   occasionally missing; the Research tab links to the fact sheet and Yahoo pages.
-- Nothing is stored. Members save their holdings with **Save my holdings (.csv)** and load
-  them next time.
+- Nothing is stored on the server. Members click **Save my tracker** to download one .zip
+  (results + holdings + settings) and upload it under **Load your results** next time.
 - Not financial advice.
 
 Run locally: `pip install -r requirements.txt` then `streamlit run app.py`.
