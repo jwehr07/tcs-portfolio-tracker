@@ -106,11 +106,11 @@ h1, h2, h3, h4, .id-h {{ font-family: 'Playfair Display', Georgia, serif !import
 [data-testid="stMetric"] {{ background:{T['sf']}; border:1.5px solid {T['bd']}; border-radius:20px; padding:16px 20px; }}
 [data-testid="stMetricValue"] {{ font-weight:700; color:{T['accent']}; }}
 /* buttons: black, like the Invest Diva CTAs */
-.stButton > button, .stDownloadButton > button {{ background:{T['accent']}; color:#fff; border:1.5px solid {T['accent']};
+.stButton > button, .stDownloadButton > button, .stFormSubmitButton > button {{ background:{T['accent']}; color:#fff; border:1.5px solid {T['accent']};
     border-radius:14px; font-weight:600; padding:.5rem 1.1rem; }}
-.stButton > button:hover, .stDownloadButton > button:hover {{ background:#2b2b2b; color:{T['y']}; border-color:#2b2b2b; }}
+.stButton > button:hover, .stDownloadButton > button:hover, .stFormSubmitButton > button:hover {{ background:#2b2b2b; color:{T['y']}; border-color:#2b2b2b; }}
 .stButton > button:disabled {{ background:{T['bd']}; color:{T['hint']}; border-color:{T['bd']}; }}
-.stButton > button p, .stDownloadButton > button p {{ color:inherit; }}
+.stButton > button p, .stDownloadButton > button p, .stFormSubmitButton > button p {{ color:inherit; }}
 /* tabs */
 [data-baseweb="tab-list"] {{ gap:6px; border-bottom:1.5px solid {T['bd']}; }}
 [data-baseweb="tab"] {{ font-weight:600; color:{T['sub']}; }}
@@ -569,12 +569,23 @@ def set_profile(prof: dict, text: str, settings: dict | None = None) -> None:
     ss.s_max_sector = int(settings.get("max_sector", round(lim[1] * 100)))
 
 
+def load_holdings(df: pd.DataFrame) -> None:
+    """Replace the table's starting rows. Only called when loading a file or the sample, never on edits:
+    feeding the editor its own output makes Streamlit reset it and drop what was just typed."""
+    for c in COLS:
+        if c not in df:
+            df[c] = "Auto" if c == "Asset class" else None
+    ss.holdings = df[COLS].reset_index(drop=True)
+    ss.editor_ver = ss.get("editor_ver", 0) + 1
+    ss.holdings_now = ss.holdings
+
+
 def tracker_zip() -> bytes:
     """One file with everything: Phase 2 results, holdings and settings."""
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("phase2_results.txt", ss.results_text)
-        zf.writestr("holdings.csv", ss.holdings.to_csv(index=False))
+        zf.writestr("holdings.csv", ss.get("holdings_now", ss.holdings).to_csv(index=False))
         zf.writestr("settings.json", json.dumps({"band": ss.get("s_band", 5), "max_stock": ss.get("s_max_stock"),
                                                  "max_sector": ss.get("s_max_sector"),
                                                  "saved": datetime.now().strftime("%Y-%m-%d %H:%M")}))
@@ -624,14 +635,11 @@ with st.sidebar:
         else:
             set_profile(prof, text, zipped_settings)
             if zipped_holdings is not None:
-                for c in COLS:
-                    if c not in zipped_holdings:
-                        zipped_holdings[c] = "Auto" if c == "Asset class" else None
-                ss.holdings = zipped_holdings[COLS]
+                load_holdings(zipped_holdings)
             st.rerun()
     if st.button("Try a sample", width="stretch"):
         set_profile(parse_results(SAMPLE_RESULTS), SAMPLE_RESULTS)
-        ss.holdings = EXAMPLE.copy()
+        load_holdings(EXAMPLE.copy())
         st.rerun()
 
     with st.expander("No results file? Set it up by hand"):
@@ -695,8 +703,10 @@ section("What you own", "briefcase", "Step 2: type a ticker and how many shares.
 st.markdown("For things without a ticker "
             "(HYSA balance, private equity, an options account) type a name and the dollar value instead, "
             "and pick the asset class. Leave out your Peace of Mind Pot: it sits outside your investments.")
-edited = st.data_editor(
-    ss.holdings, num_rows="dynamic", width="stretch", key="editor",
+_ver = ss.get("editor_ver", 0)
+form = st.form(f"holdings_form_{_ver}", border=False)
+edited = form.data_editor(
+    ss.holdings, num_rows="dynamic", width="stretch", key=f"editor_{_ver}",
     column_config={
         "Ticker": st.column_config.TextColumn("Ticker / name", required=True, width="small"),
         "Shares": st.column_config.NumberColumn(min_value=0, format="%.4f"),
@@ -708,9 +718,13 @@ edited = st.data_editor(
         "Moody's rating (REITs)": st.column_config.SelectboxColumn(options=list(MOODYS), help="Look up at moodys.com"),
         "Notes": st.column_config.TextColumn(width="medium"),
     })
-ss.holdings = edited
+fb1, fb2 = form.columns([1, 2.2], vertical_alignment="center")
+fb1.form_submit_button("✅ Update my tracker", type="primary", width="stretch")
+fb2.caption("Add or change as many rows as you like, then click **Update my tracker** to refresh the prices, "
+            "research and charts below.")
+ss.holdings_now = edited  # what's on screen now; the editor keeps its own edits between reruns
 sv1, sv2 = st.columns([1, 2.2], vertical_alignment="center")
-sv1.download_button("💾 Save my tracker", tracker_zip(), type="primary", width="stretch",
+sv1.download_button("💾 Save my tracker", tracker_zip(), width="stretch",
                     file_name=f"My_Portfolio_Tracker_{re.sub(r'[^A-Za-z0-9]+', '_', prof['name']).strip('_')}.zip",
                     mime="application/zip")
 sv2.caption("Downloads one file with your results, holdings and settings. Next time, upload it under "
@@ -718,11 +732,7 @@ sv2.caption("Downloads one file with your results, holdings and settings. Next t
 with st.expander("Load holdings from a .csv"):
     hup = st.file_uploader("Holdings .csv", type="csv", key="hold_up")
     if hup is not None and ss.get("_hold_loaded") != hup.name + str(hup.size):
-        h = pd.read_csv(hup)
-        for c in COLS:
-            if c not in h:
-                h[c] = "Auto" if c == "Asset class" else None
-        ss.holdings = h[COLS]
+        load_holdings(pd.read_csv(hup))
         ss._hold_loaded = hup.name + str(hup.size)
         st.rerun()
 
