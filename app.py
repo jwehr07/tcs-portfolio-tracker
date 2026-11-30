@@ -104,6 +104,12 @@ h1, h2, h3, h4, .id-h {{ font-family: 'Playfair Display', Georgia, serif !import
 .id-hero h1 {{ font-size:clamp(32px,4.5vw,46px); font-weight:800; margin:6px 0 4px; padding:0; }}
 .id-hero p.lead {{ font-size:17px; color:{T['sub']}; margin:0; }}
 .id-teal {{ color:{T['teal']}; font-weight:700; }}
+.id-step {{ display:flex; gap:14px; align-items:flex-start; margin:14px 0; line-height:1.55; color:{T['sub']}; font-size:15px; }}
+.id-step b {{ color:{T['accent']}; }}
+.id-num {{ display:inline-flex; align-items:center; justify-content:center; min-width:28px; height:28px; border-radius:50%;
+          background:{T['y']}; color:{T['accent']}; font-weight:700; font-size:14px; margin-top:1px; }}
+.id-privacy {{ display:flex; gap:14px; align-items:flex-start; background:#EEF7F5; border:1.5px solid {T['teal']}66;
+              border-radius:20px; padding:14px 20px; margin:6px 0 14px; font-size:15px; color:{T['text']}; line-height:1.55; }}
 /* metrics as cards */
 [data-testid="stMetric"] {{ background:{T['sf']}; border:1.5px solid {T['bd']}; border-radius:20px; padding:16px 20px; }}
 [data-testid="stMetricValue"] {{ font-weight:700; color:{T['accent']}; }}
@@ -600,6 +606,43 @@ st.markdown(f"""<div class="id-hero" style="display:flex;align-items:center;gap:
 if MOCK:
     st.warning("Mock data mode: prices and research are made up for testing.")
 
+# ---------- privacy + saving notice, always visible
+st.markdown(f"""<div class="id-privacy"><span style="font-size:22px">🔒</span><div>
+<b>Your data stays with you.</b> This tracker doesn't save or store anything you enter on our servers or anywhere else.
+Everything is cleared when you close or refresh this page, so <b>click 💾 Save my tracker before you leave</b>.
+It downloads one file to your own computer. Next time, upload that file under <b>Load your results</b> and everything comes back.
+</div></div>""", unsafe_allow_html=True)
+
+
+def _step(n, title, body):
+    return f'<div class="id-step"><span class="id-num">{n}</span><div><b>{title}</b><br>{body}</div></div>'
+
+
+with st.expander("📖 How to use this tracker", expanded=not ss.get("profile")):
+    st.markdown(
+        _step(1, "Load your Phase 2 results",
+              "In the sidebar, upload your <b>InvestDiva_Phase2_FINAL.txt</b> file (download it at the end of Phase 2, "
+              "Lesson 5 in the Updated Allocation tool) or paste its text, then click <b>Load my results</b>. "
+              "<b>Coming back?</b> Upload your saved tracker file (.zip) instead and you'll pick up where you left off.")
+        + _step(2, "Add what you own",
+                "<b>Fastest:</b> open <b>📥 Import from your brokerage</b>, upload the positions file you downloaded from "
+                "your broker (.csv), check the list and click <b>Add to my tracker</b>.<br>"
+                "<b>Or type them in:</b> one row per holding, with the <b>ticker</b> and <b>how many shares</b>. For things "
+                "without a ticker (HYSA, private equity, an options account) type a name and the dollar value. Mark swing "
+                "trades and options in the <b>Asset class</b> column. Crypto uses -USD, e.g. BTC-USD. Leave out your Peace "
+                "of Mind Pot. When you're done, click <b>✅ Update my tracker</b>.")
+        + _step(3, "Read your dashboard",
+                "<b>Your plan vs what you own</b> shows which asset classes are overweight or underweight, what it would take "
+                "to rebalance, and where to put <b>next month's Investment Power</b> so you rebalance without selling. "
+                "Below that: your <b>sector diversification</b> pie, your <b>risk checks</b>, plus the <b>Research</b> and "
+                "<b>Performance vs S&amp;P 500</b> tabs.")
+        + _step(4, "Save before you leave",
+                "Click <b>💾 Save my tracker</b> (under your holdings) to download your tracker file. Keep it somewhere you'll "
+                "find it, like your Invest Diva folder. Save again whenever you make changes.")
+        + f'<p class="id-small" style="margin-top:10px">Prices and research come from Yahoo Finance and can be delayed. '
+          f'This is a tracking tool, not financial advice.</p>',
+        unsafe_allow_html=True)
+
 # =========================================================================== step 1: load results
 with st.sidebar:
     st.markdown(f'<div style="display:flex;align-items:center;gap:10px">{icon("file", 34)}<h3 style="margin:0">Load your results</h3></div>', unsafe_allow_html=True)
@@ -671,14 +714,13 @@ with st.sidebar:
 prof = ss.profile
 if not prof:
     st.markdown(f"""<div class="id-card" style="padding:34px 40px;max-width:820px">
-<div style="text-align:center">{icon("shield", 72)}</div>
-<h2 style="font-size:32px;margin:18px 0 2px">AI Portfolio Tracker</h2>
-<p style="margin:0 0 10px"><span class="id-teal">Step 1:</span> <span style="color:{T['sub']}">load your Phase 2 results in the sidebar, or click <b>Try a sample</b>.</span></p>
+<h2 style="font-size:26px;margin:0 0 2px">What you'll get</h2>
+<p style="margin:0 0 10px"><span class="id-teal">Start:</span> <span style="color:{T['sub']}">load your Phase 2 results in the sidebar, or click <b>Try a sample</b> to look around first.</span></p>
 {checklist([
     ("Plan vs actual", "see which of your 9 asset classes are overweight or underweight"),
     ("Next month's Investment Power", "exactly where to put your monthly dollars to rebalance without selling"),
     ("Sector diversification", "one pie for your whole portfolio, with every ETF split into its sectors"),
-    ("Auto research", "type a ticker and shares; performance, fees, payout ratio and more fill in"),
+    ("Auto research", "type a ticker and shares, or import from your broker; performance, fees, payout ratio and more fill in"),
 ])}</div>""", unsafe_allow_html=True)
     st.stop()
 
