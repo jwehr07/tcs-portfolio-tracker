@@ -13,6 +13,7 @@ Test offline:  PORTFOLIO_MOCK=1 streamlit run app.py
 from __future__ import annotations
 
 import io
+import zipfile
 import math
 import os
 import re
@@ -566,15 +567,37 @@ if MOCK:
 with st.sidebar:
     st.markdown(f'<div style="display:flex;align-items:center;gap:10px">{icon("file", 34)}<h3 style="margin:0">Load your results</h3></div>', unsafe_allow_html=True)
     st.caption("Upload the **InvestDiva_Phase2_FINAL.txt** file from the Updated Allocation tool, or paste it.")
-    up = st.file_uploader("Upload .txt", type="txt", key="res_up", label_visibility="collapsed")
+    up = st.file_uploader("Upload .txt or .zip", type=["txt", "zip"], key="res_up", label_visibility="collapsed",
+                          help="A .zip can hold your results .txt and a holdings .csv; both load at once.")
     pasted = st.text_area("Or paste your results", height=110, placeholder="Paste your Phase 2 results here…")
     if st.button("Load my results →", type="primary", disabled=not (up or pasted.strip()), width="stretch"):
-        text = up.getvalue().decode("utf-8", "ignore") if up else pasted
+        zipped_holdings = None
+        if up and up.name.lower().endswith(".zip"):
+            text = ""
+            try:
+                with zipfile.ZipFile(io.BytesIO(up.getvalue())) as zf:
+                    for nm in zf.namelist():
+                        base = nm.rsplit("/", 1)[-1]
+                        if base.startswith(".") or nm.startswith("__MACOSX"):
+                            continue
+                        if base.lower().endswith(".txt") and not text:
+                            text = zf.read(nm).decode("utf-8", "ignore")
+                        elif base.lower().endswith(".csv") and zipped_holdings is None:
+                            zipped_holdings = pd.read_csv(io.BytesIO(zf.read(nm)))
+            except zipfile.BadZipFile:
+                st.error("That zip file couldn't be opened.")
+        else:
+            text = up.getvalue().decode("utf-8", "ignore") if up else pasted
         prof = parse_results(text)
         if not prof["alloc"]:
             st.error("Couldn't find a risk tolerance or allocation in that text. Paste the complete Phase 2 results.")
         else:
             ss.profile = prof
+            if zipped_holdings is not None:
+                for c in COLS:
+                    if c not in zipped_holdings:
+                        zipped_holdings[c] = "Auto" if c == "Asset class" else None
+                ss.holdings = zipped_holdings[COLS]
             st.rerun()
     if st.button("Try a sample", width="stretch"):
         ss.profile = parse_results(SAMPLE_RESULTS)
