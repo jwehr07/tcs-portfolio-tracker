@@ -753,7 +753,10 @@ with st.expander("📥 Import from your brokerage", expanded=not _has_rows or "i
     if True:
         st.markdown("In your brokerage account, open **Positions** (or Holdings / Portfolio) and look for "
                     "**Download** or **Export**, usually a small ⬇ icon. Save it as a .csv file and upload it here. "
-                    "Works with Schwab, Fidelity, Vanguard, E*Trade, Merrill and most others.")
+                    "Works with Schwab, Fidelity, Vanguard, E*Trade, Merrill and most others.\n\n"
+                    "**Robinhood:** go to **Account → Reports and statements → Account activity report → Generate new "
+                    "report**, pick a start date on or before the day you opened the account, and upload the CSV. "
+                    "The tracker works out what you still own from your buys and sells.")
         bf = st.file_uploader("Positions file", type=["csv"], key=f"broker_up_{ss.get('imp_ver', 0)}",
                               label_visibility="collapsed")
         if bf is not None and st.button("Read my file", key="read_broker"):
