@@ -110,6 +110,12 @@ def parse_broker_csv(raw: bytes) -> tuple[pd.DataFrame, str]:
                 return i
         return None
 
+    # Robinhood (and similar) only export transaction history: rebuild positions from buys and sells
+    for i, r in enumerate(rows[:15]):
+        n = [_norm(c) for c in r]
+        if "instrument" in n and "transcode" in n:
+            return _positions_from_activity(rows, i, n)
+
     hdr = None
     for i, r in enumerate(rows):
         n = [_norm(c) for c in r]
@@ -163,6 +169,53 @@ def parse_broker_csv(raw: bytes) -> tuple[pd.DataFrame, str]:
     if skipped:
         msg += f" (skipped {skipped} total or empty line{'s' if skipped != 1 else ''})"
     return df, msg + "."
+
+
+def _positions_from_activity(rows: list[list[str]], hdr: int, norms: list[str]) -> tuple[pd.DataFrame, str]:
+    """Robinhood 'Account activity report': Activity Date, Process Date, Settle Date, Instrument,
+    Description, Trans Code, Quantity, Price, Amount. Replays trades oldest-first using average cost."""
+    from datetime import datetime
+    ci = {k: norms.index(k) for k in ("activitydate", "instrument", "transcode", "quantity", "amount") if k in norms}
+    if len(ci) < 5:
+        raise ValueError("This looks like a transaction report, but some columns are missing.")
+    trades = []
+    for r in rows[hdr + 1:]:
+        if len(r) <= max(ci.values()):
+            continue
+        try:
+            d = datetime.strptime(r[ci["activitydate"]].strip(), "%m/%d/%Y")
+        except ValueError:
+            continue
+        trades.append((d, r[ci["instrument"]].strip().upper(), r[ci["transcode"]].strip().upper(),
+                       _num(r[ci["quantity"]]), _num(r[ci["amount"]])))
+    trades.sort(key=lambda t: t[0])  # the report lists newest first
+    pos, options = {}, 0
+    for _, sym, code, qty, amt in trades:
+        if not sym:
+            continue
+        if code in ("BTO", "STO", "BTC", "STC", "OEXP", "OASGN", "OEXCS"):
+            options += 1
+            continue
+        p = pos.setdefault(sym, {"qty": 0.0, "cost": 0.0})
+        if code == "BUY" and qty:
+            p["qty"] += qty
+            p["cost"] += abs(amt or 0)
+        elif code == "SELL" and qty and p["qty"] > 0:
+            sold = min(qty, p["qty"])
+            p["cost"] -= p["cost"] / p["qty"] * sold
+            p["qty"] -= sold
+        elif code in ("SPL", "SPR") and qty:  # stock split: extra shares, same total cost
+            p["qty"] += qty
+    out = [_row(sym, shares=round(p["qty"], 6), cost=round(p["cost"] / p["qty"], 4) if p["qty"] else None,
+                note="From Robinhood activity")
+           for sym, p in pos.items() if p["qty"] > 1e-9]
+    df = _merge(out)
+    msg = (f"Worked out {len(df)} current holding{'s' if len(df) != 1 else ''} from your Robinhood activity "
+           "(buys minus sells). Your cash balance isn't included"
+           + (f", and {options} options trade{'s were' if options != 1 else ' was'} skipped" if options else "")
+           + ", so add those by hand. Make sure the report covers every date since you opened the account, "
+             "or older purchases will be missing.")
+    return df, msg
 
 
 # --------------------------------------------------------------------------- screenshots
