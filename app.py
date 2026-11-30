@@ -27,6 +27,8 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
+from importers import _merge as merge_holdings, parse_broker_csv, read_screenshots, screenshot_key
+
 MOCK = os.environ.get("PORTFOLIO_MOCK") == "1"
 if not MOCK:
     import yfinance as yf
@@ -699,8 +701,69 @@ cols[3].markdown(f"""<div class="id-hl" style="text-align:center"><p class="id-s
 <p style="color:{T['teal']};font-weight:600;margin:0;font-size:13px">{cat_label}</p></div>""", unsafe_allow_html=True)
 
 # =========================================================================== step 2: holdings
-section("What you own", "briefcase", "Step 2: type a ticker and how many shares. Everything else fills in.")
-st.markdown("For things without a ticker "
+section("What you own", "briefcase", "Step 2: import your holdings, or type a ticker and how many shares.")
+
+# ---------- import: brokerage file or screenshots, reviewed before they're added
+_has_rows = bool(ss.get("holdings_now", ss.holdings).dropna(subset=["Ticker"]).shape[0])
+with st.expander("📥 Import from your brokerage or a screenshot", expanded=not _has_rows or "import_preview" in ss):
+    t_file, t_shot = st.tabs(["Brokerage file (.csv)", "Screenshot"])
+    with t_file:
+        st.markdown("In your brokerage account, open **Positions** (or Holdings / Portfolio) and look for "
+                    "**Download** or **Export**, usually a small ⬇ icon. Save it as a .csv file and upload it here. "
+                    "Works with Schwab, Fidelity, Vanguard, E*Trade, Merrill and most others.")
+        bf = st.file_uploader("Positions file", type=["csv"], key=f"broker_up_{ss.get('imp_ver', 0)}",
+                              label_visibility="collapsed")
+        if bf is not None and st.button("Read my file", key="read_broker"):
+            try:
+                df, msg = parse_broker_csv(bf.getvalue())
+                ss.import_preview, ss.import_msg = df, msg
+                ss.prev_ver = ss.get("prev_ver", 0) + 1
+            except Exception as e:
+                st.error(str(e))
+    with t_shot:
+        st.markdown("Take screenshots of your positions or holdings page (zoom in so the numbers are easy to read) "
+                    "and upload them here, up to 6 at a time. AI reads the tickers, shares and values for you.")
+        st.caption("Your screenshots are sent to Anthropic's Claude AI to be read. This app doesn't save them. "
+                   "Crop out account numbers and anything else you'd rather not share.")
+        if not (screenshot_key() or MOCK):
+            st.info("Screenshot reading isn't switched on yet. Use the brokerage file option, or type your holdings below.")
+        else:
+            shots = st.file_uploader("Screenshots", type=["png", "jpg", "jpeg", "webp"], accept_multiple_files=True,
+                                     key=f"shot_up_{ss.get('imp_ver', 0)}", label_visibility="collapsed")
+            if shots and st.button("Read my screenshots", key="read_shots"):
+                with st.spinner("Reading your screenshots…"):
+                    try:
+                        df, msg = read_screenshots([f.getvalue() for f in shots], mock=MOCK)
+                        ss.import_preview, ss.import_msg = df, msg
+                        ss.prev_ver = ss.get("prev_ver", 0) + 1
+                    except Exception as e:
+                        st.error(f"Couldn't read the screenshots: {e}")
+    if "import_preview" in ss:
+        st.markdown(f"**{ss.import_msg} Check them below** (fix anything that looks wrong, delete rows you don't "
+                    "want), then add them to your tracker.")
+        prev = st.data_editor(ss.import_preview, num_rows="dynamic", width="stretch",
+                              key=f"preview_{ss.get('prev_ver', 0)}",
+                              column_config={"Asset class": st.column_config.SelectboxColumn(
+                                  options=["Auto"] + ASSET_CLASSES)})
+        how = st.radio("How should these be added?", ["Replace my current holdings", "Add to my current holdings"],
+                       horizontal=True, index=0 if not _has_rows else 1)
+        ia, ib = st.columns(2)
+        if ia.button("✅ Add to my tracker", type="primary", width="stretch"):
+            base = ss.get("holdings_now", ss.holdings)
+            new = prev if how.startswith("Replace") else pd.concat([base, prev], ignore_index=True)
+            new = new[new["Ticker"].notna() & new["Ticker"].astype(str).str.strip().ne("")].copy()
+            new["Ticker"] = new["Ticker"].astype(str).str.strip().str.upper().str.replace("CASH (BROKERAGE)", "CASH (brokerage)", regex=False)
+            load_holdings(merge_holdings(new.to_dict("records")))  # same ticker twice -> one row
+            for k in ("import_preview", "import_msg"):
+                ss.pop(k, None)
+            ss.imp_ver = ss.get("imp_ver", 0) + 1
+            st.rerun()
+        if ib.button("Cancel", width="stretch"):
+            for k in ("import_preview", "import_msg"):
+                ss.pop(k, None)
+            ss.imp_ver = ss.get("imp_ver", 0) + 1
+            st.rerun()
+st.markdown("**Or type them in.** For things without a ticker "
             "(HYSA balance, private equity, an options account) type a name and the dollar value instead, "
             "and pick the asset class. Leave out your Peace of Mind Pot: it sits outside your investments.")
 _ver = ss.get("editor_ver", 0)
@@ -911,7 +974,8 @@ with tab_dash:
         sdf = pd.DataFrame({"sector": list(one["sectors"]), "weight": list(one["sectors"].values())})
         st.plotly_chart(pie(sdf, "sector", "weight", f"{pick}: {one['name']}"), width="stretch")
     with st.expander("Sector mix of every holding (table)"):
-        mat = pd.DataFrame([{**{"Ticker": r["ticker"]}, **r["sectors"]} for _, r in pf.iterrows()]).set_index("Ticker").fillna(0)
+        mat = (pd.DataFrame([{**{"Ticker": r["ticker"]}, **r["sectors"]} for _, r in pf.iterrows()])
+               .fillna(0).groupby("Ticker", sort=False).mean())
         st.dataframe(mat.style.format("{:.1%}").background_gradient(cmap="Blues", axis=None), width="stretch")
 
     section("Risk checks", "shield")

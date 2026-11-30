@@ -4,3 +4,4 @@ pandas
 numpy
 plotly
 matplotlib
+anthropic>=0.40
