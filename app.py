@@ -108,6 +108,9 @@ h1, h2, h3, h4, .id-h {{ font-family: 'Playfair Display', Georgia, serif !import
 .id-step b {{ color:{T['accent']}; }}
 .id-num {{ display:inline-flex; align-items:center; justify-content:center; min-width:28px; height:28px; border-radius:50%;
           background:{T['y']}; color:{T['accent']}; font-weight:700; font-size:14px; margin-top:1px; }}
+.id-btn {{ display:inline-block; background:{T['accent']}; color:#fff; border-radius:10px; padding:1px 10px;
+          font-size:13px; font-weight:600; white-space:nowrap; margin:1px 0; }}
+.id-btn-light {{ background:#fff; color:{T['accent']}; border:1.5px solid {T['bd']}; }}
 .id-privacy {{ display:flex; gap:14px; align-items:flex-start; background:#EEF7F5; border:1.5px solid {T['teal']}66;
               border-radius:20px; padding:14px 20px; margin:6px 0 14px; font-size:15px; color:{T['text']}; line-height:1.55; }}
 /* metrics as cards */
@@ -622,27 +625,37 @@ def _step(n, title, body):
     return f'<div class="id-step"><span class="id-num">{n}</span><div><b>{title}</b><br>{body}</div></div>'
 
 
-with st.expander("📖 How to use this tracker", expanded=not ss.get("profile")):
+def _btn(label, light=False):
+    """A button drawn the way it looks in the app, so members know exactly what to click."""
+    return f'<span class="id-btn{" id-btn-light" if light else ""}">{label}</span>'
+
+
+with st.expander("📖 How to use this tracker: 3 clicks to see your dashboard", expanded=not ss.get("profile")):
     st.markdown(
-        _step(1, "Load your Phase 2 results",
-              "In the sidebar, upload your <b>InvestDiva_Phase2_FINAL.txt</b> file (download it at the end of Phase 2, "
-              "Lesson 5 in the Updated Allocation tool) or paste its text, then click <b>Load my results</b>. "
-              "<b>Coming back?</b> Upload your saved tracker file (.zip) instead and you'll pick up where you left off.")
+        _step(1, "Load your Phase 2 results (left sidebar)",
+              f"Click {_btn('⬆ Upload', True)} and choose your <b>InvestDiva_Phase2_FINAL.txt</b> file (download it at the "
+              f"end of Phase 2, Lesson 5 in the Updated Allocation tool), or paste its text in the box. "
+              f"Then click {_btn('Load my results →')} ← <b>click 1</b>.<br>"
+              f"<b>Coming back?</b> Upload your saved tracker file (.zip) instead and click {_btn('Load my results →')}. "
+              f"Your results <i>and</i> holdings come back, so you can skip step 2.")
         + _step(2, "Add what you own",
-                "<b>Fastest:</b> open <b>📥 Import from your brokerage</b>, upload the positions file you downloaded from "
-                "your broker (.csv), check the list and click <b>Add to my tracker</b>.<br>"
-                "<b>Or type them in:</b> one row per holding, with the <b>ticker</b> and <b>how many shares</b>. For things "
-                "without a ticker (HYSA, private equity, an options account) type a name and the dollar value. Mark swing "
-                "trades and options in the <b>Asset class</b> column. Crypto uses -USD, e.g. BTC-USD. Leave out your Peace "
-                "of Mind Pot. When you're done, click <b>✅ Update my tracker</b>.")
-        + _step(3, "Read your dashboard",
-                "<b>Your plan vs what you own</b> shows which asset classes are overweight or underweight, what it would take "
-                "to rebalance, and where to put <b>next month's Investment Power</b> so you rebalance without selling. "
-                "Below that: your <b>sector diversification</b> pie, your <b>risk checks</b>, plus the <b>Research</b> and "
-                "<b>Performance vs S&amp;P 500</b> tabs.")
+                f"<b>Import from your broker (fastest):</b> open {_btn('📥 Import from your brokerage', True)}, click "
+                f"{_btn('⬆ Upload', True)} and choose the positions file you downloaded from your broker (.csv), then "
+                f"click {_btn('Read my file')} ← <b>click 2</b>. Check the list, choose <b>Replace</b> or <b>Add to</b> "
+                f"your current holdings, and click {_btn('✅ Add to my tracker')} ← <b>click 3</b>.<br>"
+                f"<b>Or type them in:</b> in the table, one row per holding: the <b>ticker</b> and <b>how many shares</b>. "
+                f"For things without a ticker (HYSA, private equity, an options account) type a name and the dollar value. "
+                f"Mark swing trades and options in the <b>Asset class</b> column. Crypto uses -USD, e.g. BTC-USD. Leave "
+                f"out your Peace of Mind Pot. Then click {_btn('✅ Update my tracker')}. Click it again after every change.")
+        + _step(3, "Scroll down to your dashboard",
+                "Under the holdings table you'll see <b>Your holdings at a glance</b>, <b>Your plan vs what you own</b> "
+                "(overweight / underweight, what it takes to rebalance, and where to put <b>next month's Investment "
+                "Power</b>), your <b>sector pie charts</b> and <b>risk checks</b>. Use the tabs for <b>Research</b> and "
+                "<b>Performance vs S&amp;P 500</b>. <b>Nothing showing?</b> Check that you clicked "
+                f"{_btn('✅ Add to my tracker')} or {_btn('✅ Update my tracker')}.")
         + _step(4, "Save before you leave",
-                "Click <b>💾 Save my tracker</b> (under your holdings) to download your tracker file. Keep it somewhere you'll "
-                "find it, like your Invest Diva folder. Save again whenever you make changes.")
+                f"Click {_btn('💾 Save my tracker', True)} (under your holdings) to download your tracker file. Keep it "
+                "somewhere you'll find it, like your Invest Diva folder, and save again whenever you make changes.")
         + f'<p class="id-small" style="margin-top:10px">Prices and research come from Yahoo Finance and can be delayed. '
           f'This is a tracking tool, not financial advice.</p>',
         unsafe_allow_html=True)
