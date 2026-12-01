@@ -14,7 +14,7 @@ import re
 import pandas as pd
 
 COLS = ["Ticker", "Shares", "Value ($) if no ticker price", "Avg cost / share", "Asset class",
-        "Moody's rating (REITs)", "Notes"]
+        "Notes"]
 SCREENSHOT_MODEL = os.environ.get("SCREENSHOT_MODEL", "claude-sonnet-5-5")
 
 
@@ -48,7 +48,7 @@ CASH_WORDS = ("MONEY MARKET", "CASH", "SWEEP", "CORE POSITION", "SETTLEMENT FUND
 
 def _row(ticker, shares=None, value=None, cost=None, asset_class="Auto", note=""):
     return {"Ticker": ticker, "Shares": shares, "Value ($) if no ticker price": value,
-            "Avg cost / share": cost, "Asset class": asset_class, "Moody's rating (REITs)": "", "Notes": note}
+            "Avg cost / share": cost, "Asset class": asset_class, "Notes": note}
 
 
 def _classify(symbol: str, desc: str, qty, value, cost, source_note: str) -> dict | None:

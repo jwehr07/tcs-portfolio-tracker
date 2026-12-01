@@ -184,15 +184,6 @@ LIMITS = {  # max single stock, max sector, beta min, beta max
     "Moderately Aggressive": (0.08, 0.35, 0.90, 1.25),
     "Aggressive": (0.10, 0.40, 1.00, 1.60),
 }
-MOODYS = {
-    "": ("", ""),
-    "Aaa": ("⭐⭐⭐⭐⭐", "Highest quality, extremely low credit risk"),
-    "Aa1–Aa3": ("⭐⭐⭐⭐⭐", "Very high quality"),
-    "A1–A3": ("⭐⭐⭐⭐", "Strong financial position"),
-    "Baa1–Baa3": ("⭐⭐⭐", "Investment grade, moderate credit risk"),
-    "Ba1–Ba3": ("⭐⭐", "Speculative (below investment grade)"),
-    "B and below": ("⭐", "High risk / distressed"),
-}
 SECTOR_NAMES = {
     "technology": "Technology", "financial_services": "Financial Services",
     "communication_services": "Communication Services", "consumer_cyclical": "Consumer Cyclical",
@@ -316,7 +307,7 @@ EMPTY_PERF = {"1Y": None, "3Y": None, "5Y": None, "YTD": None}
 def _base(ticker, **kw):
     d = dict(ok=True, ticker=ticker, name=ticker, kind="Stock", price=None, prev_close=None, currency="USD",
              sector_weights={"Unmapped": 1.0}, beta=None, expense_ratio=None, payout_ratio=None,
-             dividend_yield=None, market_cap=None, high52=None, category="", top_holdings="",
+             dividend_yield=None, market_cap=None, high52=None, category="", top_holdings="", pe=None, fwd_pe=None,
              perf=dict(EMPTY_PERF), history=None, error=None)
     d.update(kw)
     return d
@@ -355,7 +346,8 @@ def _mock_research(ticker: str) -> dict:
     return _base(ticker, name=f"{name} (mock)", kind=kind, price=price, prev_close=price / 1.004,
                  sector_weights=sectors, beta=None if kind in ("Bond ETF",) else round(float(rng.uniform(0.6, 1.8)), 2),
                  expense_ratio=0.0005 if etf else None, payout_ratio=0.75 if kind == "REIT" else None,
-                 dividend_yield=dy, market_cap=float(rng.uniform(1e10, 1e12)), high52=price * 1.08,
+                 dividend_yield=dy, market_cap=float(rng.uniform(1e9, 3e12)), high52=price * 1.08,
+                 pe=None if etf else round(float(rng.uniform(12, 60)), 1), fwd_pe=None if etf else round(float(rng.uniform(10, 45)), 1),
                  category=cat, top_holdings="AAA 7.0%, BBB 6.0%" if etf else "", perf=_performance(close),
                  history=close)
 
@@ -463,6 +455,7 @@ def research(ticker: str) -> dict:
                  payout_ratio=num(info.get("payoutRatio")), dividend_yield=div_yield,
                  market_cap=num(info.get("marketCap")) or num(info.get("totalAssets")),
                  high52=num(info.get("fiftyTwoWeekHigh")), category=category, top_holdings=top,
+                 pe=num(info.get("trailingPE")), fwd_pe=num(info.get("forwardPE")),
                  perf=_performance(close), history=close if not close.empty else None)
 
 
@@ -474,6 +467,18 @@ def fx_to_usd(currency: str) -> float:
         return float(yf.Ticker(f"{currency}USD=X").history(period="5d")["Close"].iloc[-1])
     except Exception:
         return float("nan")
+
+
+def size_label(mcap, kind: str) -> str:
+    """'Mega cap ($3.2T)' for companies; 'Fund ($1.1T net assets)' for ETFs and funds."""
+    if not mcap:
+        return "–"
+    amt = f"${mcap / 1e12:.1f}T" if mcap >= 1e12 else f"${mcap / 1e9:.1f}B" if mcap >= 1e9 else f"${mcap / 1e6:.0f}M"
+    if kind in ("ETF", "Bond ETF", "Fund"):
+        return f"Fund ({amt} net assets)"
+    band = ("Mega cap" if mcap >= 2e11 else "Large cap" if mcap >= 1e10 else "Mid cap" if mcap >= 2e9
+            else "Small cap" if mcap >= 3e8 else "Micro cap")
+    return f"{band} ({amt})"
 
 
 def auto_asset_class(d: dict) -> str:
@@ -494,7 +499,7 @@ def auto_asset_class(d: dict) -> str:
 
 # =========================================================================== state
 COLS = ["Ticker", "Shares", "Value ($) if no ticker price", "Avg cost / share", "Asset class",
-        "Moody's rating (REITs)", "Notes"]
+        "Notes"]
 EMPTY = pd.DataFrame({c: pd.Series(dtype=float if c in ("Shares", "Value ($) if no ticker price", "Avg cost / share")
                                    else str) for c in COLS})
 EXAMPLE = pd.DataFrame({
@@ -503,7 +508,6 @@ EXAMPLE = pd.DataFrame({
     "Value ($) if no ticker price": [np.nan] * 9 + [6000, 4000],
     "Avg cost / share": [np.nan] * 11,
     "Asset class": ["Auto"] * 10 + ["Private Equity"],
-    "Moody's rating (REITs)": ["", "", "", "", "", "A1–A3", "", "", "", "", ""],
     "Notes": [""] * 11})
 SAMPLE_RESULTS = """INVEST DIVA - TCS 3.0
 Phase 2 COMPLETE: Final Results
@@ -806,7 +810,6 @@ edited = form.data_editor(
         "Avg cost / share": st.column_config.NumberColumn(min_value=0, format="$%.2f", help="Optional, for gain/loss"),
         "Asset class": st.column_config.SelectboxColumn(options=["Auto"] + ASSET_CLASSES, default="Auto",
                                                         help="Auto guesses from the data. Pick Swing Trading or Options yourself."),
-        "Moody's rating (REITs)": st.column_config.SelectboxColumn(options=list(MOODYS), help="Look up at moodys.com"),
         "Notes": st.column_config.TextColumn(width="medium"),
     })
 fb1, fb2 = form.columns([1, 2.2], vertical_alignment="center")
@@ -861,14 +864,13 @@ with st.spinner("Pulling prices and research…"):
             value = shares * price * fx_to_usd(d["currency"])
             ac = chosen or auto_asset_class(d)
         cost = num(r.get("Avg cost / share"))
-        rating = r.get("Moody's rating (REITs)") if isinstance(r.get("Moody's rating (REITs)"), str) else ""
         day = (d["price"] / d["prev_close"] - 1) if d.get("prev_close") and d.get("price") else None
         records.append(dict(
             ticker=tk, name=d["name"], kind=d["kind"], ac=ac, auto=chosen is None, shares=shares, price=price,
             value=value, cost=shares * cost if (cost and shares) else None, day=day, beta=d["beta"],
             er=d["expense_ratio"], payout=d["payout_ratio"], dy=d["dividend_yield"], mcap=d["market_cap"],
             high52=d["high52"], perf=d["perf"], sectors=d["sector_weights"], top=d["top_holdings"],
-            category=d["category"], rating=rating, links=research_links(tk, d["kind"]),
+            category=d["category"], pe=d.get("pe"), fpe=d.get("fwd_pe"), links=research_links(tk, d["kind"]),
             notes=r.get("Notes") if isinstance(r.get("Notes"), str) else ""))
 if failed:
     st.error("Couldn't find data for: " + ", ".join(failed) + ". Check the symbol (crypto uses -USD, e.g. BTC-USD; "
@@ -970,6 +972,28 @@ with tab_dash:
     m[4].metric("Unrealized gain / loss", money(gain) if gain is not None else "add cost",
                 pct(gain / cost_known["cost"].sum()) if gain is not None and cost_known["cost"].sum() else None)
 
+    section("Your holdings at a glance", "briefcase", "Key facts for everything you own, biggest first.")
+    P = lambda v: v * 100 if v is not None else None
+    glance = pd.DataFrame([{
+        "Ticker": r["ticker"], "Name": r["name"], "Asset class": r["ac"], "Value": r["value"],
+        "% of portfolio": r["weight"] * 100, "Size / market cap": size_label(r["mcap"], r["kind"]),
+        "Main sector": max(r["sectors"], key=r["sectors"].get) if r["sectors"] else "–",
+        "P/E": r["pe"], "Dividend yield": P(r["dy"]), "1-year return": P(r["perf"]["1Y"]),
+        "5-year return (per yr)": P(r["perf"]["5Y"]), "Fees (expense ratio)": P(r["er"]),
+        "Risk": "Low" if r["ac"] in ("HYSA", "Bonds/Treasuries") else "–" if r["beta"] is None
+        else "Low" if r["beta"] < 0.8 else "Medium" if r["beta"] <= 1.2 else "High",
+        "From 52-wk high": (r["price"] / r["high52"] - 1) * 100 if r["high52"] and r["price"] else None,
+    } for r in sorted(records, key=lambda x: -x["value"])])
+    gp = lambda: st.column_config.NumberColumn(format="%.2f%%")
+    st.dataframe(glance, hide_index=True, width="stretch", column_config={
+        "Value": st.column_config.NumberColumn(format="dollar"), "% of portfolio": st.column_config.NumberColumn(format="%.1f%%"),
+        "P/E": st.column_config.NumberColumn(format="%.1f", help="Price ÷ earnings (last 12 months). Stocks only."),
+        "Dividend yield": gp(), "1-year return": gp(), "5-year return (per yr)": gp(), "Fees (expense ratio)": gp(),
+        "From 52-wk high": gp(), "Risk": st.column_config.TextColumn(help="From beta: how much it swings compared with the market."),
+    })
+    st.caption("Size: mega cap is over $200B, large $10B–$200B, mid $2B–$10B, small $300M–$2B. Funds show net assets. "
+               "More detail, plus links to each fact sheet and Yahoo page, is on the **Research** tab.")
+
     section("Your plan vs what you own", "pie")
     st.caption(f"Plan taken from {prof['alloc_source']} ({cat_label}).")
     if unassigned > 0.001:
@@ -1052,7 +1076,7 @@ with tab_research:
         "3Y ann. %": P(r["perf"]["3Y"]), "5Y ann. %": P(r["perf"]["5Y"]), "Expense ratio %": P(r["er"]),
         "Dividend yield %": P(r["dy"]),
         "Payout ratio % (REITs)": P(r["payout"]) if r["kind"] == "REIT" else None,
-        "Moody's (REITs)": f"{r['rating']} {MOODYS.get(r['rating'], ('', ''))[0]}".strip(),
+        "Size": size_label(r["mcap"], r["kind"]), "P/E (trailing)": r["pe"], "P/E (forward)": r["fpe"],
         "Beta": r["beta"], "% below 52-wk high": (r["price"] / r["high52"] - 1) * 100 if r["high52"] and r["price"] else None,
         "Market cap / net assets ($B)": r["mcap"] / 1e9 if r["mcap"] else None,
         "Category / industry": r["category"], "Top holdings (ETFs)": r["top"],
@@ -1065,15 +1089,12 @@ with tab_research:
         "% of account": pc(), "Today %": pc(), "YTD %": pc(), "1Y %": pc(), "3Y ann. %": pc(), "5Y ann. %": pc(),
         "Expense ratio %": pc(), "Dividend yield %": pc(), "Payout ratio % (REITs)": pc(), "% below 52-wk high": pc(),
         "Beta": st.column_config.NumberColumn(format="%.2f"),
+        "P/E (trailing)": st.column_config.NumberColumn(format="%.1f"), "P/E (forward)": st.column_config.NumberColumn(format="%.1f"),
         "Market cap / net assets ($B)": st.column_config.NumberColumn(format="%.1f"),
         "Yahoo Finance": st.column_config.LinkColumn(display_text="Open"),
         "Fact sheet": st.column_config.LinkColumn(display_text="Find PDF"),
         "Payout ratio page": st.column_config.LinkColumn(display_text="Statistics")})
     st.download_button("Download research table (.csv)", table.to_csv(index=False).encode(), "research.csv", "text/csv")
-    reits = pf[(pf["kind"] == "REIT") & (pf["rating"] == "")]["ticker"].tolist()
-    if reits:
-        st.info(f"Moody's ratings aren't in free data. Look up {', '.join(reits)} at "
-                "[moodys.com](https://www.moodys.com/) and pick the rating in the holdings table.")
 
 with tab_perf:
     st.markdown("How your **current mix** would have done against the S&P 500 (SPY), with today's weights held "
@@ -1140,17 +1161,12 @@ The **Find PDF** link on the Research tab runs that search.
 **REITs: payout ratio.** Yahoo Finance → *Statistics* tab → *Dividends & Splits* → Payout Ratio. Pulled
 automatically; the **Statistics** link opens the page to check it.
 
-**REITs: Moody's rating.** Not in free data. Look it up at [moodys.com](https://www.moodys.com/) and pick it in the
-holdings table.
+**Market cap and size.** Market cap is a company's total stock market value. Mega cap is over $200B, large
+cap $10B–$200B, mid cap $2B–$10B, small cap $300M–$2B, and micro cap under $300M. For funds the tracker shows net
+assets instead.
 
-| Moody's rating | Risk | Meaning |
-|---|---|---|
-| Aaa | ⭐⭐⭐⭐⭐ | Highest quality, extremely low credit risk |
-| Aa1–Aa3 | ⭐⭐⭐⭐⭐ | Very high quality |
-| A1–A3 | ⭐⭐⭐⭐ | Strong financial position |
-| Baa1–Baa3 | ⭐⭐⭐ | Investment grade, moderate credit risk |
-| Ba1–Ba3 | ⭐⭐ | Speculative (below investment grade) |
-| B and below | ⭐ | High risk / distressed |
+**P/E ratio.** Price divided by earnings per share. Trailing uses the last 12 months of earnings; forward uses
+analysts' estimates for the next 12. Compare it with similar companies rather than across industries.
 
 *Data comes from Yahoo Finance through the free `yfinance` library and can be delayed or occasionally missing.
 Not financial advice.*
