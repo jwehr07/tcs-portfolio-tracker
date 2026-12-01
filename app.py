@@ -605,7 +605,7 @@ def tracker_zip() -> bytes:
 
 # =========================================================================== header
 st.markdown(f"""<div class="id-hero" style="display:flex;align-items:center;gap:18px">{icon("shield", 64)}
-<div><p class="id-kicker">Triple Compounding System</p><h1>AI Portfolio Tracker</h1>
+<div><p class="id-kicker">Triple Compounding System</p><h1>Portfolio Tracker</h1>
 <p class="lead">Your Phase 2 allocation, checked against what you actually own.</p></div></div>""", unsafe_allow_html=True)
 if MOCK:
     st.warning("Mock data mode: prices and research are made up for testing.")
