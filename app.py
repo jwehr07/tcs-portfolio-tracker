@@ -650,14 +650,22 @@ with st.expander("📖 How to use this tracker: 3 clicks to see your dashboard",
         + _step(3, "Scroll down to your dashboard",
                 "Under the holdings table you'll see <b>Your holdings at a glance</b>, <b>Your plan vs what you own</b> "
                 "(overweight / underweight, what it takes to rebalance, and where to put <b>next month's Investment "
-                "Power</b>), your <b>sector pie charts</b> and <b>risk checks</b>. Use the tabs for <b>Research</b> and "
-                "<b>Performance vs S&amp;P 500</b>. <b>Nothing showing?</b> Check that you clicked "
+                "Power</b>), your <b>sector pie charts</b> and <b>risk checks</b>.<br>"
+                "<b>Click the tabs</b> at the top of the dashboard to see more: "
+                f"{_btn('Allocation &amp; diversification', True)} (the main view), "
+                f"{_btn('Research', True)} (performance, fees, P/E, dividends, payout ratio and links to each fact sheet), "
+                f"{_btn('Performance vs S&amp;P 500', True)} (how your mix would have done against the market) and "
+                f"{_btn('How to read this', True)} (what each number means).<br>"
+                "<b>Nothing showing?</b> Check that you clicked "
                 f"{_btn('✅ Add to my tracker')} or {_btn('✅ Update my tracker')}.")
         + _step(4, "Save before you leave",
                 f"Click {_btn('💾 Save my tracker', True)} (under your holdings) to download your tracker file. Keep it "
                 "somewhere you'll find it, like your Invest Diva folder, and save again whenever you make changes.")
-        + f'<p class="id-small" style="margin-top:10px">Prices and research come from Yahoo Finance and can be delayed. '
-          f'This is a tracking tool, not financial advice.</p>',
+        + f'<div class="id-hl" style="margin:16px 0 4px;padding:14px 18px"><b>🧂 Take it with a grain of salt.</b> '
+          f'Investing is personal, and this tracker is a guide, not the be-all and end-all. It flags what to look at; '
+          f'it can\'t know your full situation, goals or timing. Use it alongside your Investment Policy Statement, '
+          f'your own research and your coaches before you buy or sell anything. Prices and research come from Yahoo '
+          f'Finance and can be delayed or occasionally wrong. This is not financial advice.</div>',
         unsafe_allow_html=True)
 
 # =========================================================================== step 1: load results
@@ -971,6 +979,9 @@ with tab_dash:
         st.markdown(f'<div class="id-hl"><p style="font-size:18px;font-weight:700;margin:0">⚠️ {issues} thing{"s" if issues > 1 else ""} to look at</p>'
                     f'<p style="margin:4px 0 0">Your portfolio has drifted from your {cat_label} plan. Details below.</p></div>',
                     unsafe_allow_html=True)
+
+    st.caption("🧂 Take it with a grain of salt: investing is personal, and this tracker is a guide, not the final word. "
+               "Check anything it flags against your Investment Policy Statement and your own research before acting.")
 
     cost_known = pf[pf["cost"].notna()]
     gain = (cost_known["value"] - cost_known["cost"]).sum() if len(cost_known) else None
