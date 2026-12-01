@@ -614,10 +614,9 @@ if MOCK:
     st.warning("Mock data mode: prices and research are made up for testing.")
 
 # ---------- privacy + saving notice, always visible
-st.markdown(f"""<div class="id-privacy"><span style="font-size:22px">🔒</span><div>
-<b>Your data stays with you.</b> This tracker doesn't save or store anything you enter on our servers or anywhere else.
-Everything is cleared when you close or refresh this page, so <b>click 💾 Save my tracker before you leave</b>.
-It downloads one file to your own computer. Next time, upload that file under <b>Load your results</b> and everything comes back.
+st.markdown("""<div class="id-privacy"><span style="font-size:20px">🔒</span><div>
+<b>Your data stays with you.</b> Nothing you enter is stored, and it clears when you close the page.
+Click <b>💾 Save my tracker</b> before you leave, and upload that file next time to pick up where you left off.
 </div></div>""", unsafe_allow_html=True)
 
 
@@ -630,49 +629,26 @@ def _btn(label, light=False):
     return f'<span class="id-btn{" id-btn-light" if light else ""}">{label}</span>'
 
 
-with st.expander("📖 How to use this tracker: 3 clicks to see your dashboard", expanded=not ss.get("profile")):
+with st.expander("📖 How to use this tracker", expanded=not ss.get("profile")):
     st.markdown(
-        _step(1, "Load your Phase 2 results (left sidebar)",
-              f"Click {_btn('⬆ Upload', True)} and choose your <b>InvestDiva_Phase2_FINAL.txt</b> file (download it at the "
-              f"end of Phase 2, Lesson 5 in the Updated Allocation tool), or paste its text in the box. "
-              f"Then click {_btn('Load my results →')} ← <b>click 1</b>.<br>"
-              f"<b>Coming back?</b> Upload your saved tracker file (.zip) instead and click {_btn('Load my results →')}. "
-              f"Your results <i>and</i> holdings come back, so you can skip step 2.")
-        + _step(2, "Add what you own",
-                f"<b>Import from your broker (fastest):</b> open {_btn('📥 Import from your brokerage', True)}, click "
-                f"{_btn('⬆ Upload', True)} and choose the positions file you downloaded from your broker (.csv), then "
-                f"click {_btn('Read my file')} ← <b>click 2</b>. Check the list, choose <b>Replace</b> or <b>Add to</b> "
-                f"your current holdings, and click {_btn('✅ Add to my tracker')} ← <b>click 3</b>.<br>"
-                f"<b>Or type them in:</b> in the table, one row per holding: the <b>ticker</b> and <b>how many shares</b>. "
-                f"For things without a ticker (HYSA, private equity, an options account) type a name and the dollar value. "
-                f"Mark swing trades and options in the <b>Asset class</b> column. Crypto uses -USD, e.g. BTC-USD. Leave "
-                f"out your Peace of Mind Pot. Then click {_btn('✅ Update my tracker')}. Click it again after every change.")
-        + _step(3, "Scroll down to your dashboard",
-                "Under the holdings table you'll see <b>Your holdings at a glance</b>, <b>Your plan vs what you own</b> "
-                "(overweight / underweight, what it takes to rebalance, and where to put <b>next month's Investment "
-                "Power</b>), your <b>sector pie charts</b> and <b>risk checks</b>.<br>"
-                "<b>Click the tabs</b> at the top of the dashboard to see more: "
-                f"{_btn('Allocation &amp; diversification', True)} (the main view), "
-                f"{_btn('Research', True)} (performance, fees, P/E, dividends, payout ratio and links to each fact sheet), "
-                f"{_btn('Performance vs S&amp;P 500', True)} (how your mix would have done against the market) and "
-                f"{_btn('How to read this', True)} (what each number means).<br>"
-                "<b>Nothing showing?</b> Check that you clicked "
-                f"{_btn('✅ Add to my tracker')} or {_btn('✅ Update my tracker')}.")
-        + _step(4, "Save before you leave",
-                f"Click {_btn('💾 Save my tracker', True)} (under your holdings) to download your tracker file. Keep it "
-                "somewhere you'll find it, like your Invest Diva folder, and save again whenever you make changes.")
-        + f'<div class="id-hl" style="margin:16px 0 4px;padding:14px 18px"><b>🧂 Take it with a grain of salt.</b> '
-          f'Investing is personal, and this tracker is a guide, not the be-all and end-all. It flags what to look at; '
-          f'it can\'t know your full situation, goals or timing. Use it alongside your Investment Policy Statement, '
-          f'your own research and your coaches before you buy or sell anything. Prices and research come from Yahoo '
-          f'Finance and can be delayed or occasionally wrong. This is not financial advice.</div>',
+        _step(1, "Load your results",
+              f"In the sidebar, upload your Phase 2 file (.txt) and click {_btn('Load my results →')}. "
+              f"Coming back? Upload your saved tracker (.zip) instead.")
+        + _step(2, "Add your holdings",
+                f"Open {_btn('📥 Import from your brokerage', True)}, upload your broker's file, click {_btn('Read my file')}, "
+                f"then {_btn('✅ Add to my tracker')}. Or type each ticker and shares in the table and click "
+                f"{_btn('✅ Update my tracker')}.")
+        + _step(3, "See your dashboard",
+                f"Scroll down. Click the tabs for {_btn('Research', True)} and {_btn('Performance vs S&amp;P 500', True)}.")
+        + _step(4, "Save", f"Click {_btn('💾 Save my tracker', True)} before you leave.")
+        + '<p class="id-small" style="margin-top:12px">🧂 <b>Take it with a grain of salt:</b> investing is personal, and '
+          'this tracker is a guide, not the final word. Not financial advice.</p>',
         unsafe_allow_html=True)
 
 # =========================================================================== step 1: load results
 with st.sidebar:
     st.markdown(f'<div style="display:flex;align-items:center;gap:10px">{icon("file", 34)}<h3 style="margin:0">Load your results</h3></div>', unsafe_allow_html=True)
-    st.caption("Upload your **InvestDiva_Phase2_FINAL.txt** from the Updated Allocation tool, or paste it. "
-               "**Coming back?** Upload your saved tracker (.zip) to pick up where you left off.")
+    st.caption("Your Phase 2 file (.txt), or your saved tracker (.zip) if you're coming back.")
     up = st.file_uploader("Upload .txt or .zip", type=["txt", "zip"], key="res_up", label_visibility="collapsed",
                           help="Your saved tracker (.zip) restores your results, holdings and settings in one go.")
     pasted = st.text_area("Or paste your results", height=110, placeholder="Paste your Phase 2 results here…")
@@ -980,8 +956,7 @@ with tab_dash:
                     f'<p style="margin:4px 0 0">Your portfolio has drifted from your {cat_label} plan. Details below.</p></div>',
                     unsafe_allow_html=True)
 
-    st.caption("🧂 Take it with a grain of salt: investing is personal, and this tracker is a guide, not the final word. "
-               "Check anything it flags against your Investment Policy Statement and your own research before acting.")
+    st.caption("🧂 Take it with a grain of salt: investing is personal, and this tracker is a guide, not the final word.")
 
     cost_known = pf[pf["cost"].notna()]
     gain = (cost_known["value"] - cost_known["cost"]).sum() if len(cost_known) else None
